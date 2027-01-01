@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io::Read;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
@@ -11,33 +12,46 @@ use crate::providers::mock::seeded_profiles;
 use crate::providers::{normalize_handle, ProviderError};
 use crate::storage::SqliteStore;
 
-/// Shared application state holding the living pool of UserFingerprints + SQLite persistence.
+/// Shared application state holding the living pool of UserFingerprints, private edit keys, and SQLite.
 #[derive(Clone)]
 pub struct ProfileStore {
     entries: Arc<RwLock<HashMap<String, UserFingerprint>>>,
+    /// In-memory mirror of private edit keys (also persisted in SQLite `edit_keys`).
+    edit_keys: Arc<RwLock<HashMap<String, String>>>,
     db: Option<SqliteStore>,
 }
 
 impl ProfileStore {
     pub fn new(db: Option<SqliteStore>) -> Self {
         let mut map = HashMap::new();
+        let mut keys = HashMap::new();
 
-        // 1. Seed sample personas so Day-1 visitors can explore immediately
+        // 1. Seed sample personas (locked with internal keys so they cannot be hijacked/deleted publicly)
         for profile in seeded_profiles() {
             let key = profile.handle.to_lowercase();
             if db.as_ref().map(|d| d.is_opted_out(&key)).unwrap_or(false) {
                 continue;
             }
-            map.insert(key, fingerprint_from_profile(&profile));
+            map.insert(key.clone(), fingerprint_from_profile(&profile));
+            keys.insert(key, generate_edit_key());
         }
 
-        // 2. Hydrate all real user fingerprints persisted in SQLite
+        // 2. Hydrate all real user fingerprints + their edit keys from SQLite
         if let Some(ref sqlite) = db {
             match sqlite.load_all_fingerprints() {
                 Ok(persisted) => {
                     let count = persisted.len();
                     for fp in persisted {
-                        map.insert(fp.handle.to_lowercase(), fp);
+                        let k = fp.handle.to_lowercase();
+                        if let Some(ek) = sqlite.get_edit_key(&k) {
+                            keys.insert(k.clone(), ek);
+                        } else {
+                            // Backfill an edit key for legacy rows created before edit-key auth
+                            let ek = generate_edit_key();
+                            let _ = sqlite.save_edit_key(&k, &ek);
+                            keys.insert(k.clone(), ek);
+                        }
+                        map.insert(k, fp);
                     }
                     tracing::info!("Hydrated {count} persisted user fingerprints from SQLite");
                 }
@@ -47,6 +61,7 @@ impl ProfileStore {
 
         Self {
             entries: Arc::new(RwLock::new(map)),
+            edit_keys: Arc::new(RwLock::new(keys)),
             db,
         }
     }
@@ -64,7 +79,6 @@ impl ProfileStore {
     pub async fn list_summaries(&self) -> Vec<ProfileSummary> {
         let guard = self.entries.read().await;
         let mut list: Vec<ProfileSummary> = guard.values().map(ProfileSummary::from).collect();
-        // Show real joined users first, then sample personas
         list.sort_by(|a, b| {
             let rank = |p: Platform| if p == Platform::XArchive { 0 } else { 1 };
             rank(a.platform)
@@ -74,13 +88,46 @@ impl ProfileStore {
         list
     }
 
-    pub async fn upsert_fingerprint(&self, mut fp: UserFingerprint) -> UserFingerprint {
+    /// Create or update a user's fingerprint.
+    /// - If `@handle` is new: issues a fresh private `edit_key` and returns `Some(edit_key)` once.
+    /// - If `@handle` already exists: requires `provided_key` to match the stored key, else `Forbidden`.
+    pub async fn upsert_fingerprint(
+        &self,
+        mut fp: UserFingerprint,
+        provided_key: Option<&str>,
+    ) -> Result<(UserFingerprint, Option<String>), ProviderError> {
         fp.handle = normalize_handle(&fp.handle);
+        if fp.handle.is_empty() {
+            return Err(ProviderError::Parse("Handle cannot be empty".into()));
+        }
         fp.features.handle = fp.handle.clone();
         fp.joined_at = chrono::Utc::now();
 
+        let existing_key = {
+            let keys_guard = self.edit_keys.read().await;
+            keys_guard.get(&fp.handle).cloned()
+        };
+
+        let issued_key = if let Some(expected) = existing_key {
+            let valid = provided_key
+                .map(|k| constant_time_eq(k.trim().as_bytes(), expected.as_bytes()))
+                .unwrap_or(false);
+            if !valid {
+                return Err(ProviderError::Forbidden(fp.handle));
+            }
+            None
+        } else {
+            let fresh = generate_edit_key();
+            if let Some(ref sqlite) = self.db {
+                sqlite.clear_opt_out(&fp.handle);
+                let _ = sqlite.save_edit_key(&fp.handle, &fresh);
+            }
+            let mut keys_guard = self.edit_keys.write().await;
+            keys_guard.insert(fp.handle.clone(), fresh.clone());
+            Some(fresh)
+        };
+
         if let Some(ref sqlite) = self.db {
-            sqlite.clear_opt_out(&fp.handle);
             if let Err(e) = sqlite.save_fingerprint(&fp) {
                 tracing::warn!("SQLite save failed for @{}: {e}", fp.handle);
             }
@@ -88,20 +135,45 @@ impl ProfileStore {
 
         let mut guard = self.entries.write().await;
         guard.insert(fp.handle.clone(), fp.clone());
-        fp
+        Ok((fp, issued_key))
     }
 
-    pub async fn remove_and_opt_out(&self, raw_handle: &str) -> Result<bool, ProviderError> {
+    /// Permanently remove a handle from the pool — requires its private edit key.
+    pub async fn remove_and_opt_out(
+        &self,
+        raw_handle: &str,
+        provided_key: Option<&str>,
+    ) -> Result<bool, ProviderError> {
         let key = normalize_handle(raw_handle);
         if key.is_empty() {
             return Err(ProviderError::Parse("Handle cannot be empty".into()));
         }
+
+        let expected = {
+            let keys_guard = self.edit_keys.read().await;
+            keys_guard.get(&key).cloned()
+        };
+        let Some(expected_key) = expected else {
+            return Err(ProviderError::NotFound(key));
+        };
+
+        let valid = provided_key
+            .map(|k| constant_time_eq(k.trim().as_bytes(), expected_key.as_bytes()))
+            .unwrap_or(false);
+        if !valid {
+            return Err(ProviderError::Forbidden(key));
+        }
+
         let mut removed = false;
         {
             let mut guard = self.entries.write().await;
             if guard.remove(&key).is_some() {
                 removed = true;
             }
+        }
+        {
+            let mut keys_guard = self.edit_keys.write().await;
+            keys_guard.remove(&key);
         }
         if let Some(ref sqlite) = self.db {
             let db_removed = sqlite
@@ -135,9 +207,6 @@ impl ProfileStore {
         Ok(compute_match_fingerprints(&a, &b, mode))
     }
 
-    /// Continuously scores the user against everyone in the live pool.
-    /// `CandidatePool::MyCircle` filters to real X Archive members only (if any exist);
-    /// `CandidatePool::CommunityIndex` scores against everyone in the pool.
     pub async fn find_top_matches(
         &self,
         handle: &str,
@@ -155,15 +224,11 @@ impl ProfileStore {
             .collect();
 
         let candidates: Vec<UserFingerprint> = match pool {
-            CandidatePool::MyCircle => {
-                // "Real Members Only" filter
-                let real_only: Vec<UserFingerprint> = all_others
-                    .iter()
-                    .filter(|e| e.platform == Platform::XArchive)
-                    .cloned()
-                    .collect();
-                real_only
-            }
+            CandidatePool::MyCircle => all_others
+                .iter()
+                .filter(|e| e.platform == Platform::XArchive)
+                .cloned()
+                .collect(),
             CandidatePool::CommunityIndex | CandidatePool::LiveSearch => all_others,
         };
 
@@ -183,5 +248,98 @@ impl ProfileStore {
             candidates_evaluated,
             top_matches: reports,
         })
+    }
+}
+
+/// Cryptographically random 256-bit private edit key read from `/dev/urandom`.
+fn generate_edit_key() -> String {
+    let mut bytes = [0u8; 32];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        let _ = f.read_exact(&mut bytes);
+    } else {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        for (i, b) in bytes.iter_mut().enumerate() {
+            *b = ((nanos >> ((i % 16) * 8)) ^ (i as u128 * 0x9e37_79b9)) as u8;
+        }
+    }
+    let mut out = String::with_capacity(67);
+    out.push_str("tw_");
+    for b in bytes {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::SocialProfile;
+
+    fn sample_fp(handle: &str) -> UserFingerprint {
+        let prof = SocialProfile {
+            handle: handle.into(),
+            display_name: handle.into(),
+            bio: "rust builder".into(),
+            avatar_url: None,
+            platform: Platform::XArchive,
+            followers_count: 10,
+            following_count: 0,
+            posts: Vec::new(),
+            following: Vec::new(),
+            tags: Vec::new(),
+        };
+        fingerprint_from_profile(&prof)
+    }
+
+    #[tokio::test]
+    async fn edit_key_blocks_unauthorized_overwrite_and_delete() {
+        let store = ProfileStore::new(None);
+        let fp = sample_fp("alice_secure");
+
+        // 1. First join succeeds and issues a private edit key
+        let (_, issued) = store.upsert_fingerprint(fp.clone(), None).await.unwrap();
+        let edit_key = issued.expect("expected edit key on first join");
+        assert!(edit_key.starts_with("tw_"));
+
+        // 2. Overwriting without key or with wrong key is rejected
+        assert!(matches!(
+            store.upsert_fingerprint(fp.clone(), None).await,
+            Err(ProviderError::Forbidden(_))
+        ));
+        assert!(matches!(
+            store.upsert_fingerprint(fp.clone(), Some("tw_wrong")).await,
+            Err(ProviderError::Forbidden(_))
+        ));
+
+        // 3. Updating with the valid key succeeds
+        let (_, second_key) = store
+            .upsert_fingerprint(fp.clone(), Some(&edit_key))
+            .await
+            .unwrap();
+        assert!(second_key.is_none());
+
+        // 4. Deleting without key is rejected; deleting with valid key succeeds
+        assert!(matches!(
+            store.remove_and_opt_out("alice_secure", None).await,
+            Err(ProviderError::Forbidden(_))
+        ));
+        assert!(store
+            .remove_and_opt_out("alice_secure", Some(&edit_key))
+            .await
+            .unwrap());
     }
 }

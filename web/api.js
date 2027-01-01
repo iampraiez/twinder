@@ -30,16 +30,34 @@ export function fetchProfiles() {
   return request("/api/profiles");
 }
 
+export function getStoredEditKey(handle) {
+  const clean = (handle || "").trim().replace(/^@+/, "").toLowerCase();
+  return clean ? localStorage.getItem(`twinder_edit_key_${clean}`) : null;
+}
+
+export function storeEditKey(handle, key) {
+  const clean = (handle || "").trim().replace(/^@+/, "").toLowerCase();
+  if (clean && key) {
+    localStorage.setItem(`twinder_edit_key_${clean}`, key);
+  }
+}
+
 export function syncFingerprint(fingerprint) {
+  const editKey = getStoredEditKey(fingerprint?.handle);
+  const headers = editKey ? { "X-Edit-Key": editKey } : {};
   return request("/api/sync-fingerprint", {
     method: "POST",
+    headers,
     body: JSON.stringify(fingerprint),
   });
 }
 
 export function deleteProfile(handle) {
+  const editKey = getStoredEditKey(handle);
+  const headers = editKey ? { "X-Edit-Key": editKey } : {};
   return request(`/api/profiles/${encodeURIComponent(handle)}`, {
     method: "DELETE",
+    headers,
   });
 }
 

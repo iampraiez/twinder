@@ -9,6 +9,8 @@ pub enum ProviderError {
     NotFound(String),
     #[error("Invalid payload: {0}")]
     Parse(String),
+    #[error("Handle @{0} is already claimed — provide its private edit key to update or remove it")]
+    Forbidden(String),
 }
 
 /// Normalize user-entered handles: strip leading `@`, trim whitespace, lowercase.

@@ -7,7 +7,7 @@ use rusqlite::{params, Connection};
 use crate::domain::UserFingerprint;
 
 /// Thread-safe SQLite persistence layer for twinder.
-/// Stores ONLY compact mathematical fingerprints (~4 KB each) — zero raw tweets ever touch disk.
+/// Stores ONLY compact mathematical fingerprints (~4 KB each) + per-handle private edit keys.
 #[derive(Clone)]
 pub struct SqliteStore {
     conn: Arc<Mutex<Connection>>,
@@ -43,6 +43,11 @@ impl SqliteStore {
                  handle TEXT PRIMARY KEY,
                  payload_json TEXT NOT NULL,
                  updated_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS edit_keys (
+                 handle TEXT PRIMARY KEY,
+                 edit_key TEXT NOT NULL,
+                 created_at INTEGER NOT NULL
              );
              CREATE TABLE IF NOT EXISTS opted_out (
                  handle TEXT PRIMARY KEY,
@@ -93,6 +98,33 @@ impl SqliteStore {
         Ok(out)
     }
 
+    pub fn save_edit_key(&self, handle: &str, edit_key: &str) -> Result<(), String> {
+        let key = handle.trim().trim_start_matches('@').to_lowercase();
+        let now = Utc::now().timestamp();
+        let guard = self.conn.lock().map_err(|e| e.to_string())?;
+        guard
+            .execute(
+                "INSERT OR REPLACE INTO edit_keys (handle, edit_key, created_at) VALUES (?1, ?2, ?3)",
+                params![key, edit_key, now],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn get_edit_key(&self, handle: &str) -> Option<String> {
+        let key = handle.trim().trim_start_matches('@').to_lowercase();
+        let Ok(guard) = self.conn.lock() else {
+            return None;
+        };
+        guard
+            .query_row(
+                "SELECT edit_key FROM edit_keys WHERE handle = ?1",
+                params![key],
+                |row| row.get::<_, String>(0),
+            )
+            .ok()
+    }
+
     pub fn opt_out_and_delete(&self, handle: &str) -> Result<bool, String> {
         let key = handle.trim().trim_start_matches('@').to_lowercase();
         let now = Utc::now().timestamp();
@@ -100,6 +132,7 @@ impl SqliteStore {
         let deleted = guard
             .execute("DELETE FROM fingerprints WHERE handle = ?1", params![key])
             .map_err(|e| e.to_string())?;
+        let _ = guard.execute("DELETE FROM edit_keys WHERE handle = ?1", params![key]);
         guard
             .execute(
                 "INSERT OR REPLACE INTO opted_out (handle, created_at) VALUES (?1, ?2)",
@@ -142,6 +175,8 @@ mod tests {
         let db = SqliteStore::open_in_memory().unwrap();
         let sample = fingerprint_from_profile(&seeded_profiles().into_iter().next().unwrap());
         db.save_fingerprint(&sample).unwrap();
+        db.save_edit_key(&sample.handle, "tw_testkey123").unwrap();
+        assert_eq!(db.get_edit_key(&sample.handle).as_deref(), Some("tw_testkey123"));
 
         let loaded = db.load_all_fingerprints().unwrap();
         assert_eq!(loaded.len(), 1);
@@ -149,6 +184,7 @@ mod tests {
 
         assert!(db.opt_out_and_delete(&sample.handle).unwrap());
         assert!(db.is_opted_out(&sample.handle));
+        assert!(db.get_edit_key(&sample.handle).is_none());
         assert!(db.load_all_fingerprints().unwrap().is_empty());
     }
 }

@@ -3,6 +3,7 @@ import {
   fetchMatchPair,
   fetchProfiles,
   fetchTopMatches,
+  storeEditKey,
   syncFingerprint,
 } from "./api.js";
 import { extractFingerprintLocally } from "./extractor.js";
@@ -807,6 +808,7 @@ function wireEvents() {
       const fp = await extractFingerprintLocally({ handle, displayName, tweetsJs, followingJs });
       const kb = (new Blob([JSON.stringify(fp)]).size / 1024).toFixed(1);
       const res = await syncFingerprint(fp);
+      if (res.edit_key) storeEditKey(res.profile.handle, res.edit_key);
 
       state.myHandle = res.profile.handle;
       localStorage.setItem(STORAGE_MY_HANDLE, state.myHandle);
@@ -855,6 +857,7 @@ function wireEvents() {
       });
       const kb = (new Blob([JSON.stringify(fp)]).size / 1024).toFixed(1);
       const res = await syncFingerprint(fp);
+      if (res.edit_key) storeEditKey(res.profile.handle, res.edit_key);
       state.myHandle = res.profile.handle;
       localStorage.setItem(STORAGE_MY_HANDLE, state.myHandle);
       status.hidden = false;

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use axum::{
     extract::{DefaultBodyLimit, Path, Query, State},
-    http::{header, HeaderValue, StatusCode},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
     routing::{delete, get, post},
@@ -287,10 +287,10 @@ fn render_og_card_svg(report: &MatchReport) -> String {
             "N/A".to_string()
         };
         bars.push_str(&format!(
-            r##"<text x="80" y="{y}" fill="#1c1917" font-family="Inter, sans-serif" font-size="17" font-weight="600">{label}</text>
+            r##"<text x="80" y="{y}" fill="#1c1917" font-family="Inter, Liberation Sans, DejaVu Sans, sans-serif" font-size="17" font-weight="600">{label}</text>
                <rect x="330" y="{ry}" width="320" height="8" rx="4" fill="rgba(28,25,23,0.10)" />
                <rect x="330" y="{ry}" width="{w:.1}" height="8" rx="4" fill="#b85d43" />
-               <text x="670" y="{y}" fill="#6b6560" font-family="monospace" font-size="17">{val}</text>"##,
+               <text x="670" y="{y}" fill="#6b6560" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="17">{val}</text>"##,
             ry = y - 10
         ));
     }
@@ -306,23 +306,23 @@ fn render_og_card_svg(report: &MatchReport) -> String {
   <rect width="1200" height="630" fill="#faf8f5" />
   <rect width="1200" height="630" fill="url(#warmWash)" />
   <circle cx="96" cy="74" r="9" fill="#b85d43" />
-  <text x="118" y="84" fill="#1c1917" font-family="Georgia, serif" font-size="34">twinder</text>
-  <text x="80" y="170" fill="#1c1917" font-family="Georgia, serif" font-size="52">{pair}</text>
-  <text x="80" y="218" fill="#b85d43" font-family="Georgia, serif" font-size="28">{archetype}</text>
-  <text x="80" y="248" fill="#6b6560" font-family="Inter, sans-serif" font-size="18">{tier}</text>
-  <text x="1120" y="176" text-anchor="end" fill="#1c1917" font-family="Georgia, serif" font-size="96">{score:.1}</text>
-  <text x="1120" y="220" text-anchor="end" fill="#3b6a58" font-family="monospace" font-size="28" font-weight="700">GRADE {grade}</text>
+  <text x="118" y="84" fill="#1c1917" font-family="Georgia, Liberation Serif, DejaVu Serif, serif" font-size="34">twinder</text>
+  <text x="80" y="170" fill="#1c1917" font-family="Georgia, Liberation Serif, DejaVu Serif, serif" font-size="52">{pair}</text>
+  <text x="80" y="218" fill="#b85d43" font-family="Georgia, Liberation Serif, DejaVu Serif, serif" font-size="28">{archetype}</text>
+  <text x="80" y="248" fill="#6b6560" font-family="Inter, Liberation Sans, DejaVu Sans, sans-serif" font-size="18">{tier}</text>
+  <text x="1120" y="176" text-anchor="end" fill="#1c1917" font-family="Georgia, Liberation Serif, DejaVu Serif, serif" font-size="96">{score:.1}</text>
+  <text x="1120" y="220" text-anchor="end" fill="#3b6a58" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="28" font-weight="700">GRADE {grade}</text>
   <line x1="80" y1="278" x2="1120" y2="278" stroke="rgba(28,25,23,0.10)" stroke-width="1.5" />
   {bars}
   <rect x="750" y="308" width="370" height="90" rx="14" fill="#ffffff" stroke="rgba(28,25,23,0.09)" />
-  <text x="774" y="338" fill="#9a938c" font-family="monospace" font-size="13">SHARED OBSESSIONS</text>
-  <text x="774" y="372" fill="#1c1917" font-family="Inter, sans-serif" font-size="19" font-weight="600">{obsessions}</text>
+  <text x="774" y="338" fill="#9a938c" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13">SHARED OBSESSIONS</text>
+  <text x="774" y="372" fill="#1c1917" font-family="Inter, Liberation Sans, DejaVu Sans, sans-serif" font-size="19" font-weight="600">{obsessions}</text>
   <rect x="750" y="414" width="370" height="78" rx="14" fill="#ffffff" stroke="rgba(28,25,23,0.09)" />
-  <text x="774" y="444" fill="#9a938c" font-family="monospace" font-size="13">PEAK OVERLAP WINDOW</text>
-  <text x="774" y="474" fill="#1c1917" font-family="monospace" font-size="18">{overlap}</text>
+  <text x="774" y="444" fill="#9a938c" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="13">PEAK OVERLAP WINDOW</text>
+  <text x="774" y="474" fill="#1c1917" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="18">{overlap}</text>
   <rect x="750" y="508" width="370" height="74" rx="14" fill="#f3ede4" />
-  <text x="774" y="534" fill="#9a938c" font-family="monospace" font-size="12">WHY YOU CLICK</text>
-  <text x="774" y="562" fill="#1c1917" font-family="Inter, sans-serif" font-size="14">{click_note}</text>
+  <text x="774" y="534" fill="#9a938c" font-family="DejaVu Sans Mono, Liberation Mono, monospace" font-size="12">WHY YOU CLICK</text>
+  <text x="774" y="562" fill="#1c1917" font-family="Inter, Liberation Sans, DejaVu Sans, sans-serif" font-size="14">{click_note}</text>
 </svg>"##,
         score = report.overall_score
     )
@@ -358,11 +358,22 @@ async fn list_profiles(State(store): State<ProfileStore>) -> Json<Vec<ProfileSum
     Json(store.list_summaries().await)
 }
 
+fn extract_edit_key(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get("x-edit-key")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+}
+
 async fn delete_profile(
     State(store): State<ProfileStore>,
+    headers: HeaderMap,
     Path(handle): Path<String>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let removed = store.remove_and_opt_out(&handle).await?;
+    let removed = store
+        .remove_and_opt_out(&handle, extract_edit_key(&headers))
+        .await?;
     Ok(Json(serde_json::json!({
         "handle": handle.trim_start_matches('@').to_lowercase(),
         "removed": removed,
@@ -371,21 +382,25 @@ async fn delete_profile(
 }
 
 /// Primary privacy-first endpoint: receives ONLY the ~4 KB mathematical fingerprint extracted in the browser.
-/// Raw tweets NEVER touch this server.
+/// Issues a private `edit_key` on first join; subsequent updates require `X-Edit-Key`.
 async fn sync_fingerprint(
     State(store): State<ProfileStore>,
+    headers: HeaderMap,
     Json(mut fp): Json<UserFingerprint>,
 ) -> Result<impl IntoResponse, ApiError> {
     if fp.handle.trim().is_empty() {
         return Err(ApiError::BadRequest("Handle cannot be empty.".into()));
     }
     fp.platform = Platform::XArchive;
-    let saved = store.upsert_fingerprint(fp).await;
+    let (saved, issued_key) = store
+        .upsert_fingerprint(fp, extract_edit_key(&headers))
+        .await?;
     Ok(Json(serde_json::json!({
         "profile": ProfileSummary::from(&saved),
         "original_posts": saved.features.original_post_count,
         "total_posts": saved.post_count,
         "following_hashed": saved.following.len(),
+        "edit_key": issued_key,
     })))
 }
 
@@ -448,6 +463,7 @@ struct ImportArchiveReq {
 /// Optional server-side archive fallback (primary flow runs 100% in browser via /api/sync-fingerprint).
 async fn import_x_archive(
     State(store): State<ProfileStore>,
+    headers: HeaderMap,
     Json(req): Json<ImportArchiveReq>,
 ) -> Result<impl IntoResponse, ApiError> {
     let profile = parse_x_archive(
@@ -458,11 +474,14 @@ async fn import_x_archive(
         req.following_js.as_deref(),
     )?;
     let fp = fingerprint_from_profile(&profile);
-    let saved = store.upsert_fingerprint(fp).await;
+    let (saved, issued_key) = store
+        .upsert_fingerprint(fp, extract_edit_key(&headers))
+        .await?;
     Ok(Json(serde_json::json!({
         "profile": ProfileSummary::from(&saved),
         "original_posts": saved.features.original_post_count,
         "total_posts": saved.post_count,
+        "edit_key": issued_key,
     })))
 }
 
@@ -470,6 +489,7 @@ async fn import_x_archive(
 enum ApiError {
     BadRequest(String),
     NotFound(String),
+    Forbidden(String),
     Upstream(String),
 }
 
@@ -480,6 +500,9 @@ impl From<ProviderError> for ApiError {
                 "@{h} hasn't joined twinder yet — invite them to drop their X Archive or join the pool yourself."
             )),
             ProviderError::Parse(msg) => ApiError::BadRequest(msg),
+            ProviderError::Forbidden(h) => ApiError::Forbidden(format!(
+                "@{h} is already claimed. Use the browser where you joined (or supply your private edit key) to update or remove it."
+            )),
         }
     }
 }
@@ -489,6 +512,7 @@ impl IntoResponse for ApiError {
         let (status, code, message) = match self {
             ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, "bad_request", m),
             ApiError::NotFound(m) => (StatusCode::NOT_FOUND, "not_joined", m),
+            ApiError::Forbidden(m) => (StatusCode::FORBIDDEN, "forbidden", m),
             ApiError::Upstream(m) => (StatusCode::BAD_GATEWAY, "upstream", m),
         };
         (status, Json(serde_json::json!({ "error": message, "code": code }))).into_response()
