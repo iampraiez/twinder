@@ -20,11 +20,11 @@ use domain::{
     CandidatePool, CompatibilityMode, MatchReport, Platform, ProfileSummary, TopMatchesResponse,
     UserFingerprint,
 };
-use engine::{compute_match_fingerprints, fingerprint_from_profile};
+use engine::compute_match_fingerprints;
 use og::{escape_html, render_og_card_svg};
-use providers::{ProviderError, normalize_handle, x_archive::parse_x_archive};
+use providers::{ProviderError, normalize_handle};
 
-const MAX_UPLOAD_BYTES: usize = 4 * 1024 * 1024;
+const MAX_UPLOAD_BYTES: usize = 64 * 1024;
 const CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'";
 
 enum ApiError {
@@ -156,25 +156,11 @@ async fn route(mut req: Request, env: &Env) -> ApiResult {
                 }
                 Ok(Response::from_json(&top_matches(&db, t).await?)?)
             }
-            (Method::Post, "/api/import-x-archive") => {
-                let key = edit_key(&req)?;
-                let a: ImportReq = body(&mut req).await?;
-                let profile = parse_x_archive(
-                    &a.handle,
-                    a.display_name.as_deref(),
-                    a.bio.as_deref(),
-                    &a.tweets_js,
-                    a.following_js.as_deref(),
-                )?;
-                let (saved, issued) =
-                    store::upsert(&db, fingerprint_from_profile(&profile), key.as_deref()).await?;
-                Ok(Response::from_json(&serde_json::json!({
-                    "profile": ProfileSummary::from(&saved),
-                    "original_posts": saved.features.original_post_count,
-                    "total_posts": saved.post_count,
-                    "edit_key": issued,
-                }))?)
-            }
+            (Method::Post, "/api/import-x-archive") => Err(ApiError::Status(
+                410,
+                "archive_upload_removed",
+                "Raw archives are processed only in your browser. Extract locally and send the result to /api/sync-fingerprint.".into(),
+            )),
             _ => Err(ApiError::Status(404, "not_found", "Not found".into())),
         };
     }
@@ -301,15 +287,6 @@ struct TopReq {
     mode: CompatibilityMode,
     #[serde(default)]
     pool: CandidatePool,
-}
-
-#[derive(Deserialize)]
-struct ImportReq {
-    handle: String,
-    display_name: Option<String>,
-    bio: Option<String>,
-    tweets_js: String,
-    following_js: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]

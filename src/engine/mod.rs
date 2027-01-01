@@ -444,6 +444,30 @@ mod tests {
     }
 
     #[test]
+    fn zero_post_accounts_are_shrunk_to_the_prior() {
+        let empty_a = fingerprint_from_profile(&make_profile("empty_a", &[], 12, &[]));
+        let empty_b = fingerprint_from_profile(&make_profile("empty_b", &[], 12, &[]));
+        let active = fingerprint_from_profile(&make_profile(
+            "active",
+            &[
+                "I love building thoughtful systems and exploring curious ideas.",
+                "We should make kind, reliable tools for everyone.",
+            ],
+            12,
+            &[],
+        ));
+
+        let empty_pair =
+            compute_match_fingerprints(&empty_a, &empty_b, CompatibilityMode::Friendship);
+        let mixed_pair =
+            compute_match_fingerprints(&empty_a, &active, CompatibilityMode::Friendship);
+
+        assert_eq!(empty_pair.confidence, 0.0);
+        assert_eq!(mixed_pair.confidence, 0.0);
+        assert_eq!(empty_pair.overall_score, mixed_pair.overall_score);
+    }
+
+    #[test]
     fn adamic_adar_rewards_niche_shared_follows_more_than_celebrities() {
         let a_niche = make_profile("a1", &["hello"], 12, &[("indie_dev", 120)]);
         let b_niche = make_profile("b1", &["hello"], 12, &[("indie_dev", 120)]);

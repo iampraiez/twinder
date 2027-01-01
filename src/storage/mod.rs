@@ -187,4 +187,26 @@ mod tests {
         assert!(db.get_edit_key(&sample.handle).is_none());
         assert!(db.load_all_fingerprints().unwrap().is_empty());
     }
+
+    #[test]
+    fn persisted_fingerprint_never_contains_source_post_text() {
+        let db = SqliteStore::open_in_memory().unwrap();
+        let mut profile = seeded_profiles().into_iter().next().unwrap();
+        let private_text = "unique archive phrase must remain only on this device";
+        profile.posts[0].text = private_text.into();
+        let fingerprint = fingerprint_from_profile(&profile);
+
+        db.save_fingerprint(&fingerprint).unwrap();
+        let guard = db.conn.lock().unwrap();
+        let stored: String = guard
+            .query_row(
+                "SELECT payload_json FROM fingerprints WHERE handle = ?1",
+                params![fingerprint.handle.to_lowercase()],
+                |row| row.get(0),
+            )
+            .unwrap();
+
+        assert!(!stored.contains(private_text));
+        assert!(!stored.contains("\"text\""));
+    }
 }

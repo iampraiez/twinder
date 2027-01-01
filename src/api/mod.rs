@@ -14,17 +14,15 @@ use serde::{Deserialize, Serialize};
 use tower_http::services::{ServeDir, ServeFile};
 
 use crate::domain::{
-    CandidatePool, CompatibilityMode, MatchReport, Platform, ProfileSummary, UserFingerprint,
+    CandidatePool, CompatibilityMode, Platform, ProfileSummary, UserFingerprint,
 };
-use crate::engine::fingerprint_from_profile;
 use crate::og::{escape_html, render_og_card_svg};
-use crate::providers::x_archive::parse_x_archive;
 use crate::providers::ProviderError;
 use crate::retrieval::ProfileStore;
 
 const RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 const RATE_LIMIT_MAX_REQUESTS: usize = 90;
-const MAX_UPLOAD_BYTES: usize = 4 * 1024 * 1024; // 4 MB safety cap (fingerprints are ~4 KB!)
+const MAX_UPLOAD_BYTES: usize = 64 * 1024; // Fingerprints are compact; archive files are never accepted.
 
 #[derive(Clone, Default)]
 struct RateLimiter {
@@ -64,7 +62,7 @@ pub fn build_router(store: ProfileStore) -> Router {
         .route("/sync-fingerprint", post(sync_fingerprint))
         .route("/match", post(match_pair))
         .route("/top-matches", post(top_matches))
-        .route("/import-x-archive", post(import_x_archive))
+        .route("/import-x-archive", post(reject_archive_upload))
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES))
         .layer(middleware::from_fn_with_state(limiter, rate_limit_middleware))
         .with_state(store.clone());
@@ -300,6 +298,16 @@ async fn sync_fingerprint(
     })))
 }
 
+async fn reject_archive_upload() -> impl IntoResponse {
+    (
+        StatusCode::GONE,
+        Json(serde_json::json!({
+            "error": "Raw archives are processed only in your browser. Extract locally and send the result to /api/sync-fingerprint.",
+            "code": "archive_upload_removed"
+        })),
+    )
+}
+
 #[derive(Deserialize)]
 struct MatchReq {
     handle_a: String,
@@ -347,40 +355,6 @@ async fn top_matches(
     Ok(Json(resp))
 }
 
-#[derive(Deserialize)]
-struct ImportArchiveReq {
-    handle: String,
-    display_name: Option<String>,
-    bio: Option<String>,
-    tweets_js: String,
-    following_js: Option<String>,
-}
-
-/// Optional server-side archive fallback (primary flow runs 100% in browser via /api/sync-fingerprint).
-async fn import_x_archive(
-    State(store): State<ProfileStore>,
-    headers: HeaderMap,
-    Json(req): Json<ImportArchiveReq>,
-) -> Result<impl IntoResponse, ApiError> {
-    let profile = parse_x_archive(
-        &req.handle,
-        req.display_name.as_deref(),
-        req.bio.as_deref(),
-        &req.tweets_js,
-        req.following_js.as_deref(),
-    )?;
-    let fp = fingerprint_from_profile(&profile);
-    let (saved, issued_key) = store
-        .upsert_fingerprint(fp, extract_edit_key(&headers))
-        .await?;
-    Ok(Json(serde_json::json!({
-        "profile": ProfileSummary::from(&saved),
-        "original_posts": saved.features.original_post_count,
-        "total_posts": saved.post_count,
-        "edit_key": issued_key,
-    })))
-}
-
 #[derive(Debug)]
 enum ApiError {
     BadRequest(String),
@@ -412,5 +386,29 @@ impl IntoResponse for ApiError {
             ApiError::Upstream(m) => (StatusCode::BAD_GATEWAY, "upstream", m),
         };
         (status, Json(serde_json::json!({ "error": message, "code": code }))).into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn archive_import_route_is_not_available() {
+        let response = build_router(ProfileStore::new(None))
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/import-x-archive")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"tweets_js":"private raw archive text"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::GONE);
     }
 }

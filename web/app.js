@@ -722,6 +722,24 @@ function wireEvents() {
     btn.addEventListener("click", () => switchMode(btn.dataset.mode));
   });
 
+  // Smart state + persistence for Richer Topic Signals toggle
+  const richerInput = document.getElementById("richer-features");
+  const richerRow = document.getElementById("richer-option-row");
+  const richerHint = document.getElementById("richer-option-hint");
+  const syncRicherUi = () => {
+    const on = richerInput.checked;
+    richerRow.classList.toggle("is-active", on);
+    richerHint.textContent = on
+      ? "Active · adds hashed subword patterns locally (zero raw text uploaded)"
+      : "Standard keyword clusters · toggle on for local subword patterns";
+  };
+  richerInput.checked = localStorage.getItem("twinder_richer_features") === "1";
+  syncRicherUi();
+  richerInput.addEventListener("change", () => {
+    localStorage.setItem("twinder_richer_features", richerInput.checked ? "1" : "0");
+    syncRicherUi();
+  });
+
   // Samples On/Off switch
   document.getElementById("samples-switch").addEventListener("change", (e) => {
     state.includeSamples = e.target.checked;
@@ -805,7 +823,13 @@ function wireEvents() {
     try {
       const tweetsJs = await tweetsFile.text();
       const followingJs = followingFile ? await followingFile.text() : undefined;
-      const fp = await extractFingerprintLocally({ handle, displayName, tweetsJs, followingJs });
+      const fp = await extractFingerprintLocally({
+        handle,
+        displayName,
+        tweetsJs,
+        followingJs,
+        extractionMode: document.getElementById("richer-features").checked ? "richer" : "lexicon",
+      });
       const kb = (new Blob([JSON.stringify(fp)]).size / 1024).toFixed(1);
       const res = await syncFingerprint(fp);
       if (res.edit_key) storeEditKey(res.profile.handle, res.edit_key);
@@ -814,7 +838,10 @@ function wireEvents() {
       localStorage.setItem(STORAGE_MY_HANDLE, state.myHandle);
 
       status.hidden = false;
-      status.textContent = `Extracted ${res.original_posts} posts locally · synced ${kb} KB fingerprint for @${res.profile.handle}. Opening your Top 3…`;
+      const featureNote = document.getElementById("richer-features").checked
+        ? " · richer features computed locally"
+        : "";
+      status.textContent = `Extracted ${res.original_posts} posts locally${featureNote} · synced ${kb} KB fingerprint for @${res.profile.handle}. Opening your Top 3…`;
       await refreshIndexCount();
 
       const params = new URLSearchParams(window.location.search);

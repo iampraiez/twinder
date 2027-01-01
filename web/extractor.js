@@ -54,7 +54,8 @@ function clamp01(v) {
 function tokenize(text) {
   return (text || "")
     .toLowerCase()
-    .split(/[^a-z0-9'#]+/)
+    .normalize("NFKC")
+    .split(/[^\p{L}\p{N}'#]+/u)
     .map((t) => t.replace(/^'+|'+$/g, "").replace(/'/g, ""))
     .filter((t) => t && !t.startsWith("http"));
 }
@@ -85,27 +86,59 @@ function sparseCosine(a, b) {
 }
 
 async function sha256Hex(str) {
-  if (crypto?.subtle) {
-    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
-    return Array.from(new Uint8Array(buf))
-      .slice(0, 10)
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
+  if (!globalThis.crypto?.subtle) {
+    throw new Error("Secure following-ID hashing is unavailable in this browser context; omit following.js or use HTTPS.");
   }
-  // Fallback non-crypto hash if subtle is unavailable on non-HTTPS LAN IP
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
+  const buf = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+// Fixed hashed character n-grams add local topical signal without storing source phrases.
+function addSubwordFeatures(topicClusters, posts) {
+  const dimensions = 24;
+  const buckets = new Array(dimensions).fill(0);
+  for (const post of posts) {
+    for (const token of tokenize(post.text)) {
+      const chars = Array.from(token);
+      for (let size = 3; size <= 4; size++) {
+        for (let i = 0; i + size <= chars.length; i++) {
+          const gram = chars.slice(i, i + size).join("");
+          let hash = 2166136261;
+          for (let j = 0; j < gram.length; j++) {
+            hash = Math.imul(hash ^ gram.charCodeAt(j), 16777619);
+          }
+          buckets[(hash >>> 0) % dimensions]++;
+        }
+      }
+    }
   }
-  return `h_${(h >>> 0).toString(16)}`;
+
+  const cluster = topicClusters[0];
+  if (!cluster) return;
+  const norm = Math.sqrt(buckets.reduce((sum, count) => sum + count * count, 0));
+  if (norm === 0) return;
+  for (let i = 0; i < dimensions; i++) {
+    if (buckets[i] > 0) {
+      cluster.terms[`subword_${String(i).padStart(2, "0")}`] =
+        Number(((buckets[i] / norm) * 0.35).toFixed(4));
+    }
+  }
 }
 
 /**
  * Parses X Archive `tweets.js` (+ optional `following.js`) completely inside the browser
  * and returns a ~4 KB UserFingerprint ready for POST /api/sync-fingerprint.
  */
-export async function extractFingerprintLocally({ handle, displayName, bio, tweetsJs, followingJs }) {
+export async function extractFingerprintLocally({
+  handle,
+  displayName,
+  bio,
+  tweetsJs,
+  followingJs,
+  extractionMode = "lexicon",
+}) {
   const cleanHandle = (handle || "").trim().replace(/^@+/, "").toLowerCase();
   if (!cleanHandle) throw new Error("Enter your X handle before indexing.");
 
@@ -148,7 +181,7 @@ export async function extractFingerprintLocally({ handle, displayName, bio, twee
     if (p.isReply) replyCount++;
     if (p.text.includes("!")) exclCount++;
     if (p.text.includes("?")) qCount++;
-    const letters = p.text.match(/[a-zA-Z]/g) || [];
+    const letters = p.text.match(/\p{L}/gu) || [];
     if (letters.length > 0) {
       const lowers = letters.filter((c) => c === c.toLowerCase()).length;
       if (lowers / letters.length > 0.94) lowerCount++;
@@ -238,7 +271,10 @@ export async function extractFingerprintLocally({ handle, displayName, bio, twee
     const vec = {};
     for (const rawTok of tokenize(p.text)) {
       const tok = rawTok.replace(/^#+/, "");
-      if (tok.length < 3 || STOPWORDS.has(tok) || /^\d+$/.test(tok)) continue;
+      const shortScriptToken =
+        Array.from(tok).length >= 2 &&
+        /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(tok);
+      if ((Array.from(tok).length < 3 && !shortScriptToken) || STOPWORDS.has(tok) || /^\d+$/.test(tok)) continue;
       vec[tok] = (vec[tok] || 0) + 1;
       globalCounts.set(tok, (globalCounts.get(tok) || 0) + 1);
     }
@@ -284,6 +320,10 @@ export async function extractFingerprintLocally({ handle, displayName, bio, twee
     })
     .sort((a, b) => b.weight - a.weight);
 
+  if (extractionMode === "richer") {
+    addSubwordFeatures(topicClusters, authored);
+  }
+
   const topKeywords = [...globalCounts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, 10)
@@ -315,18 +355,19 @@ export async function extractFingerprintLocally({ handle, displayName, bio, twee
   // Pillar 6: Zero-knowledge SHA-256 hashed following IDs
   const following = [];
   if (followingJs && followingJs.trim()) {
+    let fItems;
     try {
-      const fItems = JSON.parse(stripYtdPrefix(followingJs));
-      if (Array.isArray(fItems)) {
-        for (const item of fItems.slice(0, 400)) {
-          const id = String(item?.following?.accountId || item?.accountId || item?.handle || "").trim();
-          if (id) {
-            following.push({ handle: await sha256Hex(id.toLowerCase()), followers_count: 1200 });
-          }
+      fItems = JSON.parse(stripYtdPrefix(followingJs));
+    } catch {
+      fItems = [];
+    }
+    if (Array.isArray(fItems)) {
+      for (const item of fItems.slice(0, 400)) {
+        const id = String(item?.following?.accountId || item?.accountId || item?.handle || "").trim();
+        if (id) {
+          following.push({ handle: await sha256Hex(id.toLowerCase()), followers_count: 1200 });
         }
       }
-    } catch {
-      // Optional file — ignore malformed following.js cleanly
     }
   }
 
