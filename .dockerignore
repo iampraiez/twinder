@@ -1,0 +1,8 @@
+target/
+data/
+.git/
+.github/
+*.db
+*.db-wal
+*.db-shm
+.DS_Store

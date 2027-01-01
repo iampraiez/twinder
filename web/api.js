@@ -1,0 +1,58 @@
+// Single HTTP client layer for twinder.
+// Only sends compact ~4 KB mathematical fingerprints — raw tweets stay in the browser.
+
+const API_BASE_URL = window.__API_BASE_URL__ ?? "";
+
+async function request(path, options = {}) {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+    },
+    ...options,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.code = data.code || null;
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+export function fetchHealth() {
+  return request("/api/health");
+}
+
+export function fetchProfiles() {
+  return request("/api/profiles");
+}
+
+export function syncFingerprint(fingerprint) {
+  return request("/api/sync-fingerprint", {
+    method: "POST",
+    body: JSON.stringify(fingerprint),
+  });
+}
+
+export function deleteProfile(handle) {
+  return request(`/api/profiles/${encodeURIComponent(handle)}`, {
+    method: "DELETE",
+  });
+}
+
+export function fetchMatchPair(handleA, handleB, mode) {
+  return request("/api/match", {
+    method: "POST",
+    body: JSON.stringify({ handle_a: handleA, handle_b: handleB, mode }),
+  });
+}
+
+export function fetchTopMatches(handle, mode, pool) {
+  return request("/api/top-matches", {
+    method: "POST",
+    body: JSON.stringify({ handle, mode, pool }),
+  });
+}

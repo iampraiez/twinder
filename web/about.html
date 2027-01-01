@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>About — twinder</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="about-body">
+    <div class="ambient-layer" aria-hidden="true"></div>
+
+    <div class="about-frame">
+      <!-- Same borderless top strip floating directly on the canvas -->
+      <div class="top-strip">
+        <a href="/" class="wordmark" aria-label="twinder home">
+          <span class="wordmark-dot" aria-hidden="true"></span>
+          <span>twinder</span>
+        </a>
+
+        <div class="top-info">
+          <a href="/" class="editorial-link">&larr; Back to app</a>
+        </div>
+      </div>
+
+      <header class="about-hero">
+        <p class="about-eyebrow">Methodology &amp; Architecture</p>
+        <h1>How <em>twinder</em> measures compatibility.</h1>
+        <p>
+          Most social compatibility toys feed two bios to a generic prompt and invent a random
+          percentage. <strong>twinder</strong> runs a deterministic, 6-pillar Rust engine grounded
+          in psycholinguistics, interpersonal psychology, circular statistics, and network science.
+        </p>
+      </header>
+
+      <section class="about-section">
+        <h2>The 6 Mathematical &amp; Psychological Pillars</h2>
+        <p>
+          Before scoring, <strong>twinder</strong> separates original authored posts &amp; replies
+          from reposts so retweets never pollute your linguistic voice or personality profile.
+        </p>
+
+        <div class="pillar-cards-grid">
+          <article class="about-pillar">
+            <div class="about-pillar-num">PILLAR 01</div>
+            <h3>Linguistic Style Matching (LSM)</h3>
+            <p>
+              Based on James Pennebaker &amp; Molly Ireland's research, people unconsciously mirror
+              9 categories of function words (pronouns, articles, prepositions, auxiliary verbs,
+              adverbs, conjunctions, negations, quantifiers) when they are psychologically in sync.
+            </p>
+            <code class="formula-chip">LSM_c = 1 - |p_a(c) - p_b(c)| / (p_a(c) + p_b(c) + 0.0001)</code>
+          </article>
+
+          <article class="about-pillar">
+            <div class="about-pillar-num">PILLAR 02</div>
+            <h3>Big Five &amp; Interpersonal Circumplex</h3>
+            <p>
+              Applies Robert Carson's Circumplex rules: <strong>Warmth, Openness, and
+              Conscientiousness</strong> thrive on similarity, while <strong>Dominance</strong>
+              thrives on complementarity (D_a + D_b ≈ 1). High Neuroticism receives an asymmetric
+              stability penalty rather than rewarding shared volatility.
+            </p>
+            <code class="formula-chip">s_dom = 1 - |D_a + D_b - 1| &nbsp;·&nbsp; s_warmth = 1 - |W_a - W_b|</code>
+          </article>
+
+          <article class="about-pillar">
+            <div class="about-pillar-num">PILLAR 03</div>
+            <h3>Schwartz Values &amp; Moral Foundations</h3>
+            <p>
+              Projects each user onto Schwartz's 2D value circumplex (Openness-to-Change vs.
+              Conservation; Self-Transcendence vs. Self-Enhancement) and compares their 5 Moral
+              Foundations (Care, Fairness, Loyalty, Authority, Sanctity) via Jensen-Shannon
+              Divergence.
+            </p>
+            <code class="formula-chip">S_val = 0.5·(1 + cos(θ_a - θ_b))/2 + 0.5·(1 - √JSD(M_a ∥ M_b))</code>
+          </article>
+
+          <article class="about-pillar">
+            <div class="about-pillar-num">PILLAR 04</div>
+            <h3>Multi-Facet Interest Resonance</h3>
+            <p>
+              Instead of averaging all posts into one blurry vector, each account is clustered into
+              up to 4 distinct obsession centroids and compared using Soft Optimal Transport
+              (weighted bidirectional max-similarity).
+            </p>
+            <code class="formula-chip">S_sem = 0.5·Σ w_i·max_j cos(a_i, b_j) + 0.5·Σ v_j·max_i cos(b_j, a_i)</code>
+          </article>
+
+          <article class="about-pillar">
+            <div class="about-pillar-num">PILLAR 05</div>
+            <h3>24-Hour Circadian Rhythm</h3>
+            <p>
+              Builds a 24-bin UTC posting histogram and computes the exact 1D Circular Earth
+              Mover's Distance (Wasserstein-1 on a circle), so 23:00 and 00:00 are accurately
+              1 hour apart — not 23.
+            </p>
+            <code class="formula-chip">W₁ᶜⁱʳᶜ(p, q) = Σ |c_k - median(c)| &nbsp;(normalized by 12h)</code>
+          </article>
+
+          <article class="about-pillar">
+            <div class="about-pillar-num">PILLAR 06</div>
+            <h3>Social Graph Homophily</h3>
+            <p>
+              Uses the Adamic-Adar index blended with Jaccard overlap. Sharing a 300-follower niche
+              creator carries far more compatibility weight than both following a 50M-follower
+              celebrity.
+            </p>
+            <code class="formula-chip">AA(u, v) = Σ_{w ∈ Γ(u)∩Γ(v)} 1 / ln(1 + followers(w))</code>
+          </article>
+        </div>
+      </section>
+
+      <section class="about-section">
+        <h2>How the 3 Lenses Shift the Weights</h2>
+        <p>
+          Switching between <strong>Romance</strong>, <strong>Friendship</strong>, and
+          <strong>Intellectual</strong> dynamically re-weights the 6 pillars and adjusts how
+          Dominance and Openness are scored.
+        </p>
+
+        <table class="weights-table">
+          <thead>
+            <tr>
+              <th>Pillar</th>
+              <th>Romance</th>
+              <th>Friendship</th>
+              <th>Intellectual</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Linguistic Style (LSM)</td><td>22%</td><td>20%</td><td>18%</td></tr>
+            <tr><td>Personality &amp; Circumplex</td><td>26%</td><td>16%</td><td>22%</td></tr>
+            <tr><td>Values &amp; Worldview</td><td>22%</td><td>14%</td><td>20%</td></tr>
+            <tr><td>Interest Resonance</td><td>12%</td><td>24%</td><td>28%</td></tr>
+            <tr><td>Circadian Rhythm</td><td>12%</td><td>12%</td><td>6%</td></tr>
+            <tr><td>Social Graph Homophily</td><td>6%</td><td>14%</td><td>6%</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="about-section">
+        <h2>Calibration, Confidence &amp; Graceful Degradation</h2>
+        <p>
+          <strong>Dynamic Weight Renormalization:</strong> If social graph data isn't available for
+          an account, Pillar 6's weight is automatically redistributed proportionally across Pillars
+          1–5 so total weights always sum to 100%.
+        </p>
+        <p>
+          <strong>Honest Accuracy Limits:</strong> Compatibility is only as deep as the public data
+          available. Because we often don't have much post history to work with, scores are
+          conservatively calibrated toward the baseline (<code>α = n_min / (n_min + 12)</code>) so
+          <strong>twinder</strong> stays honest about how accurate a reading can be.
+        </p>
+      </section>
+
+      <section class="about-section">
+        <h2>Privacy-First Architecture</h2>
+        <p>
+          <strong>Your tweets never leave your browser.</strong> When you drop your X Archive into
+          <strong>twinder</strong>, all parsing and 6-pillar feature extraction runs locally on your
+          device. Only a tiny ~4 KB mathematical fingerprint (and SHA-256 hashed following IDs if
+          provided) is synced to the living match pool so your Top 3 stays fresh as new people join.
+        </p>
+        <p>
+          No X login, no password, no scraping, and you can delete your fingerprint from the pool
+          at any time.
+        </p>
+      </section>
+
+      <footer class="mini-footer">
+        <span class="footer-brand">twinder</span>
+        <a href="/" class="editorial-link">&larr; Return to twinder</a>
+      </footer>
+    </div>
+  </body>
+</html>

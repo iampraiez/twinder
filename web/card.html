@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Match Card — twinder</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="about-body">
+    <div class="ambient-layer" aria-hidden="true"></div>
+
+    <main class="card-page-frame">
+      <div class="top-strip">
+        <a href="/" class="wordmark" aria-label="twinder home">
+          <span class="wordmark-dot" aria-hidden="true"></span>
+          <span>twinder</span>
+        </a>
+        <a id="back-to-app" href="/" class="editorial-link">&larr; Open full breakdown</a>
+      </div>
+
+      <div id="card-error" class="inline-alert" role="alert" hidden></div>
+      <div id="card-mount" aria-live="polite"></div>
+
+      <div class="poster-actions" id="card-actions" hidden>
+        <button id="copy-card-link" class="btn-custom" type="button">Copy Match Link</button>
+        <a id="download-png-btn" class="btn-subtle" href="#" download="twinder-match.png">Download PNG</a>
+      </div>
+    </main>
+
+    <script type="module" src="/card.js"></script>
+  </body>
+</html>

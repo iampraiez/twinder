@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>twinder — social compatibility engine</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="app-body">
+    <div class="ambient-layer" aria-hidden="true">
+      <svg class="wave-motif" viewBox="0 0 1440 320" preserveAspectRatio="none">
+        <path
+          class="wave-a"
+          d="M0,160 C240,90 480,230 720,150 C960,70 1200,210 1440,140"
+          fill="none"
+          stroke="#b85d43"
+          stroke-width="1.25"
+        />
+        <path
+          class="wave-b"
+          d="M0,190 C280,250 520,100 780,175 C1040,250 1240,115 1440,175"
+          fill="none"
+          stroke="#465775"
+          stroke-width="1.15"
+        />
+      </svg>
+    </div>
+
+    <div class="viewport-frame">
+      <!-- Borderless top info strip floating directly on the single continuous canvas -->
+      <div class="top-strip">
+        <a href="/" class="wordmark" aria-label="twinder home">
+          <span class="wordmark-dot" aria-hidden="true"></span>
+          <span>twinder</span>
+        </a>
+
+        <!-- Ordered naturally: Join first -> Top 3 -> 1v1 Grade -->
+        <div class="custom-toggle nav-toggle" role="tablist" aria-label="Workspace view" style="--count: 3; --idx: 0" id="nav-toggle">
+          <span class="toggle-thumb" aria-hidden="true"></span>
+          <button class="toggle-opt is-active" role="tab" aria-selected="true" data-view="archive" data-idx="0" type="button">
+            Join
+          </button>
+          <button class="toggle-opt" role="tab" aria-selected="false" data-view="top3" data-idx="1" type="button">
+            Top 3
+          </button>
+          <button class="toggle-opt" role="tab" aria-selected="false" data-view="pair" data-idx="2" type="button">
+            1v1 Grade
+          </button>
+        </div>
+
+        <div class="top-info">
+          <span id="index-count-badge" class="info-stat">… in pool</span>
+        </div>
+      </div>
+
+      <!-- Compact Control Deck -->
+      <section class="control-deck" aria-label="Compatibility controls">
+        <div class="deck-left">
+          <!-- TAB 0: JOIN HEADER -->
+          <div id="archive-deck-title" class="archive-deck-title">
+            <span class="privacy-pill">Tweets never leave your browser</span>
+            <span class="deck-sub">Upload once — your Top 3 updates automatically as new people join</span>
+          </div>
+
+          <!-- TAB 1: TOP 3 INPUTS -->
+          <form id="top3-form" class="inline-form" novalidate hidden>
+            <div class="input-shell">
+              <span class="input-prefix" aria-hidden="true">@</span>
+              <input
+                id="top3-handle"
+                name="handle"
+                type="text"
+                list="profile-suggestions"
+                placeholder="Your handle in pool"
+                autocomplete="off"
+                aria-label="Your X handle in the twinder pool"
+                required
+              />
+            </div>
+
+            <button id="top3-submit" class="btn-custom" type="submit">
+              <span class="btn-label">Find Top 3</span>
+              <span class="spinner" aria-hidden="true"></span>
+            </button>
+
+            <label class="switch-control" title="Include built-in sample personas alongside real members">
+              <input id="samples-switch" type="checkbox" />
+              <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+              <span class="switch-label">Samples</span>
+            </label>
+          </form>
+
+          <!-- TAB 2: 1v1 INPUTS (only handles in the pool) -->
+          <form id="pair-form" class="inline-form" novalidate hidden>
+            <div class="input-shell">
+              <span class="input-prefix" aria-hidden="true">@</span>
+              <input
+                id="pair-handle-a"
+                name="handle_a"
+                type="text"
+                list="profile-suggestions"
+                placeholder="First handle in pool"
+                autocomplete="off"
+                aria-label="First handle in pool"
+                required
+              />
+            </div>
+            <span class="vs-glyph" aria-hidden="true">&times;</span>
+            <div class="input-shell">
+              <span class="input-prefix" aria-hidden="true">@</span>
+              <input
+                id="pair-handle-b"
+                name="handle_b"
+                type="text"
+                list="profile-suggestions"
+                placeholder="Second handle in pool"
+                autocomplete="off"
+                aria-label="Second handle in pool"
+                required
+              />
+            </div>
+            <button id="pair-submit" class="btn-custom" type="submit">
+              <span class="btn-label">Grade</span>
+              <span class="spinner" aria-hidden="true"></span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Custom Sliding Lens Toggle (only shown when analysis data is visible) -->
+        <div class="deck-right" id="lens-deck" hidden>
+          <span class="lens-caption">Lens</span>
+          <div class="custom-toggle lens-toggle" role="group" aria-label="Compatibility lens" style="--count: 3; --idx: 0" id="lens-toggle">
+            <span class="toggle-thumb" aria-hidden="true"></span>
+            <button class="toggle-opt is-active" data-mode="romance" data-idx="0" type="button">Romance</button>
+            <button class="toggle-opt" data-mode="friendship" data-idx="1" type="button">Friendship</button>
+            <button class="toggle-opt" data-mode="intellectual" data-idx="2" type="button">Intellectual</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Quick chips + lens hint strip -->
+      <div class="chips-strip">
+        <div id="archive-chips-hint" class="quick-chips">
+          <span class="chips-label">Step 1: Drop your X Archive below to unlock your Top 3 &amp; 1v1 Grades</span>
+        </div>
+        <div id="top3-quick-chips" class="quick-chips" aria-label="Profiles in pool" hidden></div>
+        <div id="pair-quick-chips" class="quick-chips" aria-label="Pool pairs" hidden></div>
+        <span id="mode-hint" class="mode-hint" hidden>Dominance balance · emotional stability · values</span>
+      </div>
+
+      <!-- Main Stage: fills remaining viewport cleanly with zero page scroll on desktop -->
+      <main class="stage">
+        <div id="invite-banner" class="frameless-notice is-accent" hidden></div>
+        <div id="live-update-banner" class="frameless-notice is-sage" hidden></div>
+        <div id="global-error" class="frameless-notice is-danger" role="alert" hidden></div>
+
+        <!-- VIEW 0 (DEFAULT FOR NEW USERS): JOIN POOL -->
+        <section id="view-archive" class="stage-view archive-stage">
+          <form id="archive-form" class="archive-grid" novalidate>
+            <div class="archive-col">
+              <h1 class="archive-heading">Upload your X Archive to find your matches.</h1>
+              <p class="archive-copy">
+                Your archive is analyzed <strong>locally in your browser</strong> — raw tweets never
+                leave your device. Only a ~4 KB math fingerprint joins the pool, and your Top 3
+                automatically updates whenever a stronger match joins.
+              </p>
+
+              <ol class="archive-steps">
+                <li>In X, open <strong>Settings &rarr; Your Account &rarr; Download an archive</strong>.</li>
+                <li>Unzip it and open the <code>data/</code> folder.</li>
+                <li>Drop <code>tweets.js</code> (and optional <code>following.js</code>, hashed locally via SHA-256).</li>
+              </ol>
+
+              <div class="archive-inputs">
+                <label class="field-label-col">
+                  <span>Your X Handle</span>
+                  <div class="input-shell">
+                    <span class="input-prefix" aria-hidden="true">@</span>
+                    <input id="archive-handle" type="text" placeholder="yourhandle" autocomplete="off" required />
+                  </div>
+                </label>
+                <label class="field-label-col">
+                  <span>Display Name (optional)</span>
+                  <div class="input-shell">
+                    <input id="archive-name" type="text" placeholder="Your Name" autocomplete="off" />
+                  </div>
+                </label>
+              </div>
+
+              <div class="archive-buttons">
+                <button id="archive-submit" class="btn-custom" type="submit">
+                  <span class="btn-label">Extract Locally &amp; Join</span>
+                  <span class="spinner" aria-hidden="true"></span>
+                </button>
+                <button id="archive-demo-btn" class="btn-subtle" type="button">
+                  Try with Sample Archive
+                </button>
+              </div>
+
+              <div id="archive-status" class="frameless-notice is-sage" role="status" hidden></div>
+            </div>
+
+            <div class="archive-col file-list-col">
+              <div class="file-list-header">
+                <span class="file-list-kicker">Upload Your Archive</span>
+                <label class="folder-pick-btn" for="archive-folder-input" title="Pick your unzipped X archive folder to auto-detect both files">
+                  <input id="archive-folder-input" type="file" webkitdirectory multiple hidden />
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                  <span>Select Archive Folder</span>
+                </label>
+              </div>
+              <p class="file-list-helper">
+                Pick your unzipped X archive folder (or <code>data/</code> folder) above to auto-load both files at once — or select them individually below.
+              </p>
+
+              <label class="file-row" for="archive-tweets-file" id="drop-tweets">
+                <input id="archive-tweets-file" type="file" accept=".js,.json" hidden />
+                <span class="file-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                </span>
+                <div class="file-row-meta">
+                  <div class="file-row-top">
+                    <strong class="file-row-name">tweets.js</strong>
+                    <span class="file-tag is-req">Required</span>
+                  </div>
+                  <span class="file-row-sub">Up to 1,200 newest posts · analyzed locally on your device</span>
+                </div>
+                <span class="file-pick-pill" id="tweets-file-label">Choose file</span>
+              </label>
+
+              <label class="file-row" for="archive-following-file" id="drop-following">
+                <input id="archive-following-file" type="file" accept=".js,.json" hidden />
+                <span class="file-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                </span>
+                <div class="file-row-meta">
+                  <div class="file-row-top">
+                    <strong class="file-row-name">following.js</strong>
+                    <span class="file-tag">Optional</span>
+                  </div>
+                  <span class="file-row-sub">Account IDs hashed locally with SHA-256 for private overlap</span>
+                </div>
+                <span class="file-pick-pill" id="following-file-label">Choose file</span>
+              </label>
+            </div>
+          </form>
+        </section>
+
+        <!-- VIEW 1: TOP 3 MATCHES -->
+        <section id="view-top3" class="stage-view" hidden>
+          <div id="top3-results" class="top3-stage" aria-live="polite"></div>
+        </section>
+
+        <!-- VIEW 2: 1v1 POINT GRADE (POOL-ONLY) -->
+        <section id="view-pair" class="stage-view" hidden>
+          <div id="pair-results" class="pair-stage" aria-live="polite"></div>
+        </section>
+      </main>
+
+      <!-- Minimal single-line footer -->
+      <footer class="mini-footer">
+        <span class="footer-brand">twinder</span>
+        <a href="/about" class="editorial-link">About &amp; 6-Pillar Methodology &rarr;</a>
+      </footer>
+    </div>
+
+    <datalist id="profile-suggestions"></datalist>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
