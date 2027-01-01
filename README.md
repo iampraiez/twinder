@@ -187,3 +187,21 @@ web/
 <p align="center">
   MIT License · Built by <a href="https://github.com/iampraiez">@iampraiez</a>
 </p>
+
+---
+
+## Deploy to Cloudflare (Workers + D1)
+
+The Worker in `worker/` serves `web/` and the API, reusing the Rust scoring code in `src/`.
+
+```bash
+cd worker
+npx wrangler login
+npx wrangler deploy
+```
+
+For a new Cloudflare account, first run `npx wrangler d1 create twinder`, put its ID in `wrangler.jsonc`, then run `npx wrangler d1 migrations apply twinder --remote`.
+
+To deploy from GitHub with Workers Builds, set the root directory to `worker` and the deploy command to `npx wrangler deploy`.
+
+Local development: `npx wrangler d1 migrations apply twinder --local && npx wrangler dev`.
